@@ -283,6 +283,63 @@ Mind how Renovate merges the two: `packageRules` are concatenated, the preset's 
 every other array is replaced wholesale by the repository's value. A repository that needs an extra
 `ignoreDeps` entry has to repeat the preset's entries alongside its own.
 
+## Shared files
+
+Some files have to be identical in many repositories and no GitHub mechanism shares them: a
+`.gitignore` must physically exist in every clone, and its syntax has no `include`. So
+[`sync/manifest.json`](sync/manifest.json) lists them, the canonical copies are in
+[`sync/files/`](sync/files), and the `Shared files` workflow
+([`shared-files-sync.yml`](.github/workflows/shared-files-sync.yml)) runs
+[`sync/sync.mjs`](sync/sync.mjs) every night to make every repository match. Decided on
+[the forum](https://forum.xwiki.org/t/18793).
+
+**To change a shared file, change it here.** A change made in a repository is overwritten on the next
+night, which is also how drift is repaired. What is specific to one repository goes in a
+`.gitignore` of the subdirectory it concerns, and what is personal in `.git/info/exclude`.
+
+Each entry of the manifest says where its file goes:
+
+| Key | Meaning |
+| --- | --- |
+| `source` | The canonical copy, relative to `sync/`. |
+| `target` | Its path in the repositories. |
+| `orgs` | The organizations whose public repositories get it, archived repositories and forks excepted. |
+| `requires` | Only the repositories holding this file on their default branch (`pom.xml`: the Maven projects). |
+| `include` | Repositories that get it although the rules above leave them out. |
+| `repos` | For a file only a few repositories need: exactly these, instead of `orgs`. |
+
+A repository opts out of every shared file with the GitHub topic `no-shared-files-sync`.
+
+The job commits directly to the default branch, one commit per repository, signed by the
+`xwiki-shared-files` GitHub App. Opening pull requests instead would mean hundreds of them on
+repositories with no active maintainer, for files that cannot break a build. Pull requests to this
+repository and runs without the write switch only report what would change, in the run summary, so
+the effect of a change to a shared file can be read there before merging it.
+
+Writing needs the GitHub App installed on `xwiki` and `xwiki-contrib` for **all repositories**
+(Contents: read and write, Metadata: read), its ID in the `SHARED_FILES_SYNC_APP_ID` variable, its
+private key in the `SHARED_FILES_SYNC_PRIVATE_KEY` secret of the `shared-files-sync` **environment**,
+and the `SHARED_FILES_SYNC_WRITE` variable set to `true`. The key can write to every repository of
+both organizations, so it is never a repository secret: a `pull_request` run executes the workflow as
+the pull request changed it, and anyone able to push a branch here could print a repository secret.
+The environment only lets `master` use it, and a pull request run only reports, without it. Without the switch, the nightly run reports only.
+
+A repository that wants a pull request to fail when it changes a shared file adds this stub, listing
+the shared paths so that only the pull requests touching them are checked:
+
+```yaml
+name: Shared files check
+
+on:
+  pull_request:
+    paths:
+      - '.gitignore'
+
+jobs:
+  check:
+    uses: xwiki/.github/.github/workflows/shared-files-check.yml@master
+```
+
 ## Which repositories use this
 
 `xwiki-commons`, `xwiki-rendering` and `xwiki-platform` today. The community health files reach the

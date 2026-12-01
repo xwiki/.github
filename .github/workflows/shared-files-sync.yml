@@ -1,0 +1,98 @@
+## ---------------------------------------------------------------------------
+## See the NOTICE file distributed with this work for additional
+## information regarding copyright ownership.
+##
+## This is free software; you can redistribute it and/or modify it
+## under the terms of the GNU Lesser General Public License as
+## published by the Free Software Foundation; either version 2.1 of
+## the License, or (at your option) any later version.
+##
+## This software is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## Lesser General Public License for more details.
+##
+## You should have received a copy of the GNU Lesser General Public
+## License along with this software; if not, write to the Free
+## Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+## 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+## ---------------------------------------------------------------------------
+## Keep the files listed in sync/manifest.json identical in every repository they apply to (see the
+## "Shared files" section of the README). Pull requests and runs without the write switch only report
+## the drift; the nightly run fixes it once the GitHub App is set up and SHARED_FILES_SYNC_WRITE is true.
+name: Shared files
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  push:
+    branches: [master]
+    paths:
+      - 'sync/**'
+      - '.github/workflows/shared-files-sync.yml'
+  pull_request:
+    paths:
+      - 'sync/**'
+      - '.github/workflows/shared-files-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-files-sync
+  cancel-in-progress: false
+
+jobs:
+  # A pull request only reports, with the read-only GITHUB_TOKEN: it runs the workflow as the pull request
+  # changes it, so it must never be the job holding the GitHub App key.
+  report:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node sync/sync.mjs
+
+  sync:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # The GitHub App key can write to every repository of both organizations, and this repository is public with
+    # many members able to push a branch: the key is a secret of this environment, which only master may use, so
+    # that a workflow edited on another branch cannot read it.
+    environment: shared-files-sync
+    env:
+      WRITE: ${{ vars.SHARED_FILES_SYNC_WRITE == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # One token per organization: an installation token only reaches the repositories of its own organization.
+      - name: Token for xwiki
+        id: xwiki
+        if: env.WRITE == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.SHARED_FILES_SYNC_APP_ID }}
+          private-key: ${{ secrets.SHARED_FILES_SYNC_PRIVATE_KEY }}
+          owner: xwiki
+      - name: Token for xwiki-contrib
+        id: xwiki-contrib
+        if: env.WRITE == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.SHARED_FILES_SYNC_APP_ID }}
+          private-key: ${{ secrets.SHARED_FILES_SYNC_PRIVATE_KEY }}
+          owner: xwiki-contrib
+      - name: Synchronize
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TOKEN_XWIKI: ${{ steps.xwiki.outputs.token }}
+          TOKEN_XWIKI_CONTRIB: ${{ steps.xwiki-contrib.outputs.token }}
+        run: node sync/sync.mjs ${{ env.WRITE == 'true' && '--write' || '' }}

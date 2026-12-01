@@ -1,0 +1,48 @@
+## ---------------------------------------------------------------------------
+## See the NOTICE file distributed with this work for additional
+## information regarding copyright ownership.
+##
+## This is free software; you can redistribute it and/or modify it
+## under the terms of the GNU Lesser General Public License as
+## published by the Free Software Foundation; either version 2.1 of
+## the License, or (at your option) any later version.
+##
+## This software is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## Lesser General Public License for more details.
+##
+## You should have received a copy of the GNU Lesser General Public
+## License along with this software; if not, write to the Free
+## Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+## 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+## ---------------------------------------------------------------------------
+## Fail a pull request that changes a file shared by the XWiki repositories (see the "Shared files"
+## section of the README) to something other than its shared version: the change belongs in
+## xwiki/.github, otherwise the nightly synchronization silently reverts it.
+##
+## This is the shared implementation, called by a stub workflow in each repository that wants the
+## check. The stub owns the trigger, and lists the shared paths so that the check only runs on the
+## pull requests touching them (a branch created before a shared file changed is not failed for it).
+name: Shared files check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: xwiki/.github
+          path: .shared-files
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Check the shared files
+        run: node .shared-files/sync/sync.mjs --check "${{ github.repository }}" .

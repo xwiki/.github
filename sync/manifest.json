@@ -1,0 +1,12 @@
+{
+  "optOutTopic": "no-shared-files-sync",
+  "files": [
+    {
+      "source": "files/gitignore",
+      "target": ".gitignore",
+      "orgs": ["xwiki", "xwiki-contrib"],
+      "requires": "pom.xml",
+      "include": ["xwiki-contrib/github-template-repository"]
+    }
+  ]
+}
