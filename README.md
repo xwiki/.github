@@ -294,9 +294,10 @@ Some files have to be identical in many repositories and no GitHub mechanism sha
 [the forum](https://forum.xwiki.org/t/18793).
 
 Two sets of files are shared today: `.gitignore`, in every Maven repository of `xwiki` and
-`xwiki-contrib`, and `.mvn/extensions.xml` and `.mvn/develocity.xml` (the Develocity build scans and
-cache), in `xwiki-commons`, `xwiki-rendering` and `xwiki-platform` only. **The Maven extensions are
-upgraded here**: Renovate proposes their new versions in this repository, whose
+`xwiki-contrib`, and `.mvn/extensions.xml`, `.mvn/develocity.xml` and
+`.mvn/develocity-custom-user-data.groovy` (the Develocity build scans and cache), in
+`xwiki-commons`, `xwiki-rendering` and `xwiki-platform` only. **The Maven extensions are upgraded
+here**: Renovate proposes their new versions in this repository, whose
 [`.github/renovate.json5`](.github/renovate.json5) enables it for the Maven files only, and the
 shared preset stops it from proposing them in the three repositories, where the next night would
 revert the upgrade. The `stable-*` branches are not synchronized and keep their own copies.

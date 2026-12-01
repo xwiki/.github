@@ -30,6 +30,15 @@
         "xwiki/xwiki-rendering",
         "xwiki/xwiki-platform"
       ]
+    },
+    {
+      "source": "files/.mvn/develocity-custom-user-data.groovy",
+      "target": ".mvn/develocity-custom-user-data.groovy",
+      "repos": [
+        "xwiki/xwiki-commons",
+        "xwiki/xwiki-rendering",
+        "xwiki/xwiki-platform"
+      ]
     }
   ]
 }
