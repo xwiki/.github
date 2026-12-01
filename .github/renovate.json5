@@ -1,0 +1,39 @@
+/*
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+ */
+{
+  // The settings the XWiki repositories share, held in this very repository.
+  "extends": ["github>xwiki/.github//renovate/default.json5"],
+
+  // Only the Maven files: the copies of the shared .mvn/extensions.xml in sync/files/, which the core repositories get
+  // from the synchronization and no longer update themselves.
+  "enabledManagers": ["maven"],
+
+  // Assign the upgrade pull requests to the one in charge of dispatching them, as in the core repositories.
+  "assignees": ["tmortagne"],
+
+  "packageRules": [
+    // Maven Central regularly rejects Renovate ("too many requests"): use the XWiki Nexus proxy of it, as the core
+    // repositories do.
+    {
+      "matchDatasources": ["maven"],
+      "registryUrls": ["https://nexus.xwiki.org/nexus/content/repositories/central/"]
+    }
+  ]
+}

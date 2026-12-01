@@ -293,6 +293,14 @@ Some files have to be identical in many repositories and no GitHub mechanism sha
 [`sync/sync.mjs`](sync/sync.mjs) every night to make every repository match. Decided on
 [the forum](https://forum.xwiki.org/t/18793).
 
+Two sets of files are shared today: `.gitignore`, in every Maven repository of `xwiki` and
+`xwiki-contrib`, and `.mvn/extensions.xml` and `.mvn/develocity.xml` (the Develocity build scans and
+cache), in `xwiki-commons`, `xwiki-rendering` and `xwiki-platform` only. **The Maven extensions are
+upgraded here**: Renovate proposes their new versions in this repository, whose
+[`.github/renovate.json5`](.github/renovate.json5) enables it for the Maven files only, and the
+shared preset stops it from proposing them in the three repositories, where the next night would
+revert the upgrade. The `stable-*` branches are not synchronized and keep their own copies.
+
 **To change a shared file, change it here.** A change made in a repository is overwritten on the next
 night, which is also how drift is repaired. What is specific to one repository goes in a
 `.gitignore` of the subdirectory it concerns, and what is personal in `.git/info/exclude`.

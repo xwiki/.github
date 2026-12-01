@@ -64,6 +64,15 @@
       "enabled": false
     },
 
+    // .mvn/extensions.xml is shared by xwiki-commons, xwiki-rendering and xwiki-platform and synchronized from
+    // xwiki/.github (sync/files/.mvn/extensions.xml), where Renovate updates it: an update proposed in one of these
+    // repositories would be reverted by the next synchronization. The glob only matches the file at the root of a
+    // repository, so the copy in xwiki/.github is still updated.
+    {
+      "matchFileNames": [".mvn/extensions.xml"],
+      "enabled": false
+    },
+
     // Never propose the versions Atlassian publishes of the libraries it forks (e.g.
     // org.hibernate:hibernate-core 5.6.15.Final-atlassian-4): they are builds for Atlassian's own products, not
     // releases of the library, and they sort above the real upstream releases.

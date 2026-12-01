@@ -4,9 +4,32 @@
     {
       "source": "files/gitignore",
       "target": ".gitignore",
-      "orgs": ["xwiki", "xwiki-contrib"],
+      "orgs": [
+        "xwiki",
+        "xwiki-contrib"
+      ],
       "requires": "pom.xml",
-      "include": ["xwiki-contrib/github-template-repository"]
+      "include": [
+        "xwiki-contrib/github-template-repository"
+      ]
+    },
+    {
+      "source": "files/.mvn/extensions.xml",
+      "target": ".mvn/extensions.xml",
+      "repos": [
+        "xwiki/xwiki-commons",
+        "xwiki/xwiki-rendering",
+        "xwiki/xwiki-platform"
+      ]
+    },
+    {
+      "source": "files/.mvn/develocity.xml",
+      "target": ".mvn/develocity.xml",
+      "repos": [
+        "xwiki/xwiki-commons",
+        "xwiki/xwiki-rendering",
+        "xwiki/xwiki-platform"
+      ]
     }
   ]
 }
