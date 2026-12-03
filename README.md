@@ -363,6 +363,19 @@ therefore gets no `Quality / Analyze` check at all, on the backport pull request
 too. Opening a new `stable-*` branch from `master` carries them over; a change to a stub here means
 a pull request on each maintained branch as well as on `master`.
 
+`quality-pr-sonar.yml` and `backport.yml` also need an **organization Actions policy**, because
+GitHub blocks `pull_request_target` by default on public repositories that no policy covers. Since
+2 December 2026, a run blocked this way ends as `startup_failure` with no job, the run page saying
+that GitHub restricts `pull_request_target`, and it cannot be re-run: the pull request needs a new
+event, such as a push or a close and reopen. The policy is "Allow pull_request_target for the fork
+quality checks and the backport action", in
+[Settings → Actions → Policies](https://github.com/organizations/xwiki/settings/actions/rules/20756)
+(id 20756, `GET /orgs/xwiki/actions/policies/20756`). It is scoped to the three repositories above
+and to those two workflow paths, and its only rule allows `pull_request_target`; a rule restricting
+events is an allowlist, so it is kept to the workflows that trigger on nothing else. Adding a
+repository to this list, or a workflow on `pull_request_target` to one of them, means adding it to
+that policy too, or its runs fail at startup.
+
 ## License
 
 LGPL 2.1, as the rest of XWiki. See [`LICENSE`](LICENSE).
