@@ -142,11 +142,28 @@ jobs:
       ## rather than read from a quiet stdout, so that the Maven log stays in the job output: when the
       ## parent cannot be downloaded (e.g. the snapshot repository is down), the log is the only place
       ## saying so.
+      ## This is the job's first Maven run and it comes before setup-java restores the Maven cache, so
+      ## it downloads the Develocity extension and the parent poms into an empty local repository.
+      ## Maven Central now and then answers 404 for an artifact it holds, and that one answer is enough
+      ## to fail the job, so a failed attempt is retried. The retry passes -U because Maven records the
+      ## miss in the local repository and would not ask again before the update interval has elapsed.
+      ## A failure that is not transient, such as a parent missing from the snapshot repository, only
+      ## costs the two retries, under a minute.
       - name: Read the Java version of the branch
         id: java
         run: |
-          mvn -N -B -ntp -P"$MAVEN_PROFILES" help:evaluate -Dexpression=xwiki.java.version \
-            -Doutput="$RUNNER_TEMP/java-version.txt"
+          UPDATE=
+          for ATTEMPT in 1 2 3; do
+            if mvn -N -B -ntp $UPDATE -P"$MAVEN_PROFILES" help:evaluate -Dexpression=xwiki.java.version \
+                -Doutput="$RUNNER_TEMP/java-version.txt"; then
+              break
+            elif [ "$ATTEMPT" = 3 ]; then
+              exit 1
+            fi
+            echo "::warning::Reading the Java version failed (attempt $ATTEMPT of 3), retrying in 20 seconds"
+            sleep 20
+            UPDATE=-U
+          done
           VERSION=$(cat "$RUNNER_TEMP/java-version.txt")
           ## An undefined property makes help:evaluate print a message and still succeed, which would
           ## otherwise surface as an obscure setup-java failure.
