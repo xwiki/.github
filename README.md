@@ -374,7 +374,10 @@ quality checks and the backport action", in
 and to those two workflow paths, and its only rule allows `pull_request_target`; a rule restricting
 events is an allowlist, so it is kept to the workflows that trigger on nothing else. Adding a
 repository to this list, or a workflow on `pull_request_target` to one of them, means adding it to
-that policy too, or its runs fail at startup.
+that policy too, or its runs fail at startup. A workflow of a repository not in this list gets a policy
+of its own instead, since a policy allows each of its workflows in each of its repositories: so does
+xwiki-dev-llm's `.github/workflows/pr-review.yml`, through "Allow pull_request_target for the
+xwiki-dev-llm PR review trigger" ([id 34533](https://github.com/organizations/xwiki/settings/actions/rules/34533)).
 
 ## License
 
