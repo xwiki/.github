@@ -216,6 +216,7 @@ jobs:
           ## which a text scan takes for real ones, and because a construct this cannot model has to
           ## be recognized to fall back on the whole reactor instead of silently leaving a module out.
           LIST=$(python3 - "$(git merge-base "origin/$PR_BASE" HEAD)" <<'PYTHON'
+          import json
           import os
           import subprocess
           import sys
@@ -337,6 +338,127 @@ jobs:
                   directory = os.path.dirname(directory)
 
 
+          def select(directory, selected, reactor):
+              """Select a module along with every ancestor: sonar:sonar rebuilds the project tree
+              out of the reactor and fails the analysis with "<module> is orphan" when a selected
+              module's parent is missing from it."""
+              while directory != '.':
+                  selected.add(directory)
+                  directory = reactor[directory]
+
+
+          def workspace_needs():
+              """The pnpm workspace as Maven modules: for each module holding a package.json, the
+              packages its package.json files take from the workspace rather than from the registry
+              (a "workspace:" version), along with the module holding each package, by name. Every
+              tracked package.json is read, which is the set pnpm-workspace.yaml lists."""
+              owners = {}
+              needs = {}
+              for path in git('ls-files', '-z', '--', '*package.json').decode(
+                      'utf-8', 'surrogateescape').split('\0'):
+                  if os.path.basename(path) != 'package.json':
+                      continue
+                  try:
+                      with open(path, encoding='utf-8') as manifest:
+                          package = json.load(manifest)
+                  except (OSError, ValueError):
+                      continue
+                  if not isinstance(package, dict) or not isinstance(package.get('name'), str):
+                      continue
+                  directory = owning_project(path)
+                  name = package['name']
+                  if name in owners and owners[name] != directory:
+                      log('Ignoring the workspace package [%s] of [%s]: [%s] declares it already'
+                          % (name, directory, owners[name]))
+                      continue
+                  owners[name] = directory
+                  for kind in ('dependencies', 'devDependencies', 'peerDependencies',
+                               'optionalDependencies'):
+                      declared = package.get(kind)
+                      if isinstance(declared, dict):
+                          needs.setdefault(directory, set()).update(
+                              needed for needed, version in declared.items()
+                              if isinstance(version, str) and version.startswith('workspace:'))
+              return needs, owners
+
+
+          def maven_dependencies(directory):
+              """The artifactIds of the dependencies a module's pom declares, outside of any profile
+              or in a profile named on the command line. A module of the same reactor is matched
+              on its artifactId alone, which is unique within an XWiki reactor."""
+              pom = read_pom(pom_path(directory))
+              if pom is None:
+                  return set()
+              scopes = [pom]
+              profiles = pom.find(NS + 'profiles')
+              for profile in [] if profiles is None else profiles.findall(NS + 'profile'):
+                  if (profile.findtext(NS + 'id') or '').strip() in PROFILES:
+                      scopes.append(profile)
+              artifacts = set()
+              for scope in scopes:
+                  dependencies = scope.find(NS + 'dependencies')
+                  for dependency in [] if dependencies is None else dependencies:
+                      artifact = (dependency.findtext(NS + 'artifactId') or '').strip()
+                      if artifact:
+                          artifacts.add(artifact)
+              return artifacts
+
+
+          def names(packages):
+              """A short, readable list of package names for the log."""
+              shown = ', '.join(packages[:3])
+              return shown + (' and %d more' % (len(packages) - 3) if len(packages) > 3 else '')
+
+
+          def add_workspace_providers(selected, reactor):
+              """Select the modules building the workspace packages a selected module's front-end
+              imports. pnpm links such a package to its directory in the checkout instead of
+              downloading it, so it only holds the files a build needs once the Maven module owning
+              it has run its own pnpm build in this very reactor: the snapshot Maven resolves for a
+              module left out of the selection satisfies Maven, not pnpm, and the import then fails
+              with "failed to resolve import".
+              Only a module the importing module's pom depends on is added, because that dependency
+              is what makes Maven build it first: without one, the -T build runs both at once, so
+              the import would still fail now and then, and the two pnpm installs would write the
+              same node_modules together. Such a missing dependency is logged instead, the importing
+              module then being built exactly as it was before. A module added this way is followed
+              in turn, for the workspace packages its own package.json files take."""
+              needs, owners = workspace_needs()
+              pending = sorted(selected)
+              followed = set()
+              while pending:
+                  consumer = pending.pop()
+                  if consumer in followed:
+                      continue
+                  followed.add(consumer)
+                  providers = {}
+                  for name in sorted(needs.get(consumer, ())):
+                      if name not in owners:
+                          log('Ignoring the workspace package [%s] of [%s]: no package.json '
+                              'declares it' % (name, consumer))
+                          continue
+                      providers.setdefault(owners[name], []).append(name)
+                  if not providers:
+                      continue
+                  dependencies = maven_dependencies(consumer)
+                  for provider, taken in sorted(providers.items()):
+                      if provider in (None, '.', consumer) or provider not in reactor:
+                          continue
+                      if provider not in selected:
+                          pom = read_pom(pom_path(provider))
+                          artifact = '' if pom is None else (
+                              pom.findtext(NS + 'artifactId') or '').strip()
+                          if artifact not in dependencies:
+                              log('Not adding [%s], which builds the workspace packages [%s] that '
+                                  '[%s] takes: its pom has no dependency on [%s] to build it first'
+                                  % (provider, names(taken), consumer, artifact))
+                              continue
+                          log('Adding [%s], which builds the workspace packages [%s] that [%s] takes'
+                              % (provider, names(taken), consumer))
+                          select(provider, selected, reactor)
+                      pending.append(provider)
+
+
           def whole_reactor(reason):
               log('Building the whole reactor because %s' % reason)
               print('')
@@ -381,12 +503,9 @@ jobs:
                   ## change brings is that pom's own lines, which are analyzed with the module
                   ## holding them: a module the pull request does not change owns no new line, so
                   ## building its subtree produces nothing the gate can read.
-                  ## Every ancestor is selected along with the module because sonar:sonar rebuilds
-                  ## the project tree out of the reactor and fails the analysis with "<module> is
-                  ## orphan" when a selected module's parent is missing from it.
-                  while directory != '.':
-                      selected.add(directory)
-                      directory = reactor[directory]
+                  select(directory, selected, reactor)
+
+              add_workspace_providers(selected, reactor)
 
               ## The root is always selected: sonar:sonar is an aggregator goal, so it runs on the
               ## top level project of the reactor and fails with "Maven session does not declare a
