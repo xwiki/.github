@@ -22,19 +22,98 @@
 ##
 ## This is the shared implementation, called by a stub workflow in each XWiki repository. The stub
 ## owns the "on" trigger because a reusable workflow cannot declare event triggers of its own.
+##
+## The backport pull requests are opened with a token of the xwiki-backport GitHub App rather than with
+## GITHUB_TOKEN. GitHub holds the workflow runs of a pull request opened by github-actions[bot] until
+## someone with write access approves them, and nobody does before merging a backport: its checks never
+## ran, and each of its runs ended as a failure once the pull request was merged. A pull request opened
+## by a GitHub App runs its checks like any other branch of the repository.
 name: Automatic backport action
 
 on:
   workflow_call:
 
+## Each job asks for the permissions it needs.
+permissions: {}
+
 jobs:
+  ## The App's private key is a secret of the "backport" environment of the calling repository, never a
+  ## repository or organization secret: anyone able to push a branch to the repository could otherwise
+  ## run a workflow printing it. The environment only lets master use it, and this job runs on
+  ## pull_request_target, which GitHub always runs as the default branch, whatever branch the pull
+  ## request targets. The job only runs, and so only reads the key, for a pull request carrying a
+  ## "backport <branch>" label: without one the backport action has nothing to do.
+  ## Without the App set up (no BACKPORT_APP_ID variable in the environment), it falls back on
+  ## GITHUB_TOKEN, which is how it worked before.
   backport:
     name: Backport PR
-    if: github.event.pull_request.merged == true && !(contains(github.event.pull_request.labels.*.name, 'backport'))
+    if: >-
+      github.event.pull_request.merged == true
+      && !(contains(github.event.pull_request.labels.*.name, 'backport'))
+      && contains(format('|{0}', join(github.event.pull_request.labels.*.name, '|')), '|backport ')
+      && !github.event.repository.private
     runs-on: ubuntu-latest
+    ## The organization's default GITHUB_TOKEN can write everything; this job only needs what the
+    ## fallback on it uses, the same as the App token is given below.
+    permissions:
+      contents: write
+      pull-requests: write
+    ## A job naming an environment creates a deployment by default, which would show on every merged pull
+    ## request as deployed to "backport": this one only reads the environment's secret.
+    environment:
+      name: backport
+      deployment: false
+    steps:
+      ## The token is limited to the repository being backported and to what the backport needs: pushing
+      ## the backport branch, opening the pull request and commenting on the original one, which the
+      ## pull-requests permission covers. It cannot change a workflow file, and is revoked when the job
+      ## ends. The actions handed the key or the token are pinned to a commit, a tag being movable by
+      ## whoever controls the action's repository: a compromised action could otherwise read the key, which
+      ## stays valid until it is rotated.
+      - name: Token of the backport App
+        id: app
+        if: vars.BACKPORT_APP_ID != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.BACKPORT_APP_ID }}
+          private-key: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Backport Action
+        uses: sorenlouv/backport-github-action@8a6c0381851f43f9f1fddc7303f0e9015eb57b62 # v12.0.4
+        with:
+          github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          auto_backport_label_prefix: backport
+
+      - name: Info log
+        if: ${{ success() }}
+        run: cat ~/.backport/backport.info.log
+
+      - name: Debug log
+        if: ${{ failure() }}
+        run: cat ~/.backport/backport.debug.log
+
+  ## The private repositories calling this, the temporary forks GitHub creates for a security advisory,
+  ## keep GITHUB_TOKEN: on the organization's GitHub Free plan a private repository has no environments,
+  ## and so no place to keep the App's key safely. Naming the same check as the job above, exactly one of
+  ## the two runs.
+  backport-private:
+    name: Backport PR
+    if: >-
+      github.event.pull_request.merged == true
+      && !(contains(github.event.pull_request.labels.*.name, 'backport'))
+      && contains(format('|{0}', join(github.event.pull_request.labels.*.name, '|')), '|backport ')
+      && github.event.repository.private
+    runs-on: ubuntu-latest
+    ## Pushing the backport branch, opening the pull request and commenting on the original one.
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Backport Action
-        uses: sorenlouv/backport-github-action@v12
+        uses: sorenlouv/backport-github-action@8a6c0381851f43f9f1fddc7303f0e9015eb57b62 # v12.0.4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           auto_backport_label_prefix: backport
