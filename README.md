@@ -255,6 +255,10 @@ jobs:
     ## indirection removes. What pinning protects against, a third party repointing the ref under
     ## us, does not apply to a repository the XWiki committers own themselves.
     uses: xwiki/.github/.github/workflows/backport.yml@master
+    ## The App's private key, from this repository's "backport" environment: a called workflow sees an
+    ## environment secret as empty unless its caller passes it.
+    secrets:
+      BACKPORT_APP_PRIVATE_KEY: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
 ```
 
 `backport.yml` opens the backport pull requests with a token of the **`xwiki-backport` GitHub App**.
@@ -270,7 +274,8 @@ once, by an owner of the organization:
    which the first backport after this change creates, empty and unprotected, or create it. **Before
    adding anything to it**, restrict its *Deployment branches and tags* to `master` alone. Then add the
    App's ID as the `BACKPORT_APP_ID` variable and its private key as the `BACKPORT_APP_PRIVATE_KEY`
-   secret of that environment.
+   secret of that environment. The stub above passes that secret by name: without it the shared
+   workflow sees it as empty, even in its job naming the environment.
 
 The key is never a repository or organization secret: anyone able to push a branch to one of these
 repositories could run a workflow printing it. The backport job runs on `pull_request_target`, which
@@ -279,8 +284,9 @@ key while a workflow pushed on another branch cannot. Allowing `stable-*` as wel
 let anyone able to create a `stable-x` branch read the key. The job only runs for a pull request
 carrying a `backport <branch>` label. The token it makes is limited to the repository being backported
 and to those two permissions, and revoked at the end of the job; the actions it is handed to are pinned
-to a commit, since a compromised one could read the key, which stays valid until rotated. Until the variable is set, the job falls back on
-`GITHUB_TOKEN`, as before. The private repositories calling `backport.yml`, the temporary forks of
+to a commit, since a compromised one could read the key, which stays valid until rotated. Until the
+variable is set, or when no token can be made from it (a key missing, not passed by the stub, or
+revoked), the job falls back on `GITHUB_TOKEN`, as before, with a warning on the run in the latter case. The private repositories calling `backport.yml`, the temporary forks of
 security advisories, always use `GITHUB_TOKEN`: on the organization's GitHub Free plan a private
 repository has no environments, and so no place to keep the key.
 

@@ -32,6 +32,12 @@ name: Automatic backport action
 
 on:
   workflow_call:
+    secrets:
+      ## A secret of the calling repository's "backport" environment reaches the job below only when the
+      ## stub passes it by name: a called workflow otherwise sees it as empty, even in a job naming that
+      ## environment.
+      BACKPORT_APP_PRIVATE_KEY:
+        required: false
 
 ## Each job asks for the permissions it needs.
 permissions: {}
@@ -43,8 +49,8 @@ jobs:
   ## pull_request_target, which GitHub always runs as the default branch, whatever branch the pull
   ## request targets. The job only runs, and so only reads the key, for a pull request carrying a
   ## "backport <branch>" label: without one the backport action has nothing to do.
-  ## Without the App set up (no BACKPORT_APP_ID variable in the environment), it falls back on
-  ## GITHUB_TOKEN, which is how it worked before.
+  ## Without the App set up (no BACKPORT_APP_ID variable in the environment), or when no token can be made
+  ## from it, it falls back on GITHUB_TOKEN, which is how it worked before.
   backport:
     name: Backport PR
     if: >-
@@ -73,6 +79,9 @@ jobs:
       - name: Token of the backport App
         id: app
         if: vars.BACKPORT_APP_ID != ''
+        ## A broken App setup (a key that is missing, not passed by the stub, or revoked) must not stop the
+        ## backport: the action then falls back on GITHUB_TOKEN, and the step below says so on the run.
+        continue-on-error: true
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ vars.BACKPORT_APP_ID }}
@@ -80,6 +89,13 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
+
+      - name: Warn about the fallback on GITHUB_TOKEN
+        if: steps.app.outcome == 'failure'
+        run: >-
+          echo "::warning title=No backport App token::The backport App is configured (BACKPORT_APP_ID)
+          but no token could be made from it, see the step above: backporting with GITHUB_TOKEN, whose pull
+          requests wait for an approval to run their checks."
 
       - name: Backport Action
         uses: sorenlouv/backport-github-action@8a6c0381851f43f9f1fddc7303f0e9015eb57b62 # v12.0.4
