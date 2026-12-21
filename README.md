@@ -286,9 +286,10 @@ carrying a `backport <branch>` label. The token it makes is limited to the repos
 and to those two permissions, and revoked at the end of the job; the actions it is handed to are pinned
 to a commit, since a compromised one could read the key, which stays valid until rotated. Until the
 variable is set, or when no token can be made from it (a key missing, not passed by the stub, or
-revoked), the job falls back on `GITHUB_TOKEN`, as before, with a warning on the run in the latter case. The private repositories calling `backport.yml`, the temporary forks of
-security advisories, always use `GITHUB_TOKEN`: on the organization's GitHub Free plan a private
-repository has no environments, and so no place to keep the key.
+revoked), the job falls back on `GITHUB_TOKEN`, as before, with a warning on the run in the latter
+case. The private repositories calling `backport.yml`, the temporary forks of security advisories,
+always use `GITHUB_TOKEN`: on the organization's GitHub Free plan a private repository has no
+environments, and so no place to keep the key.
 
 The stubs reference `@master` rather than a commit hash, so a change here reaches every repository
 on its next run. That is the point of this repository, and also the reason to treat a change to a

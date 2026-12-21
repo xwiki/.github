@@ -34,8 +34,9 @@ on:
   workflow_call:
     secrets:
       ## A secret of the calling repository's "backport" environment reaches the job below only when the
-      ## stub passes it by name: a called workflow otherwise sees it as empty, even in a job naming that
-      ## environment.
+      ## stub passes it (by name, or with "secrets: inherit"): a called workflow otherwise sees it as
+      ## empty, even in a job naming that environment. Optional, and kept for good: the stubs of the
+      ## repositories without the App, such as the private forks of security advisories, pass it too.
       BACKPORT_APP_PRIVATE_KEY:
         required: false
 
