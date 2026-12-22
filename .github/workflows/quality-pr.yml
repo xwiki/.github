@@ -62,8 +62,8 @@ on:
           sees: the -legacy modules are analyzed there and legacy is what puts them in the reactor.
           The profiles adding the modules that exist to run the functional tests, integration-tests
           and docker and distribution, are deliberately left out: master is not analyzed with them
-          either. And snapshot supplies the XWiki repositories that a runner, having no
-          settings.xml, cannot declare.
+          either. And snapshot supplies the XWiki repositories the
+          dependencies are downloaded from, which the settings.xml of the runner does not declare.
         type: string
         default: snapshot,legacy
       ref:
@@ -132,6 +132,46 @@ jobs:
           ## it is the caller and not this step that keeps the trust boundary.
           allow-unsafe-pr-checkout: true
 
+      ## Maven Central now and then answers 404 for an artifact it holds, and keeps doing so for longer
+      ## than what retrying a few times covers. Maven downloads the extensions listed in
+      ## .mvn/extensions.xml (e.g. the Develocity one) before reading any pom, so the repositories the
+      ## poms declare are of no help for them: only the settings can give Maven another place to look at.
+      ## Central stays the first one asked. The XWiki snapshot server comes next, through its proxy of
+      ## nexus.xwiki.org (its "snapshots" repository does not hold those extensions), and then
+      ## nexus.xwiki.org itself.
+      - name: Declare where to find the Maven plugins and extensions Maven Central fails to serve
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'SETTINGS'
+          <settings>
+            <profiles>
+              <profile>
+                <id>plugin-fallback</id>
+                <pluginRepositories>
+                  <pluginRepository>
+                    <id>central</id>
+                    <url>https://repo.maven.apache.org/maven2</url>
+                    <snapshots><enabled>false</enabled></snapshots>
+                  </pluginRepository>
+                  <pluginRepository>
+                    <id>xwiki-snapshots-public-proxy</id>
+                    <url>https://nexus-snapshots.xwiki.org/repository/public-proxy</url>
+                    <snapshots><enabled>false</enabled></snapshots>
+                  </pluginRepository>
+                  <pluginRepository>
+                    <id>xwiki-public</id>
+                    <url>https://nexus.xwiki.org/nexus/content/groups/public</url>
+                    <snapshots><enabled>false</enabled></snapshots>
+                  </pluginRepository>
+                </pluginRepositories>
+              </profile>
+            </profiles>
+            <activeProfiles>
+              <activeProfile>plugin-fallback</activeProfile>
+            </activeProfiles>
+          </settings>
+          SETTINGS
+
       ## The JDK to build with is the one the branch targets, which is the xwiki.java.version property
       ## of the effective root pom. It is read with Maven rather than searched for in the pom text
       ## because the property is not necessarily declared in the repository being built: xwiki-rendering
@@ -179,6 +219,10 @@ jobs:
           distribution: temurin
           java-version: ${{ steps.java.outputs.version }}
           cache: maven
+          ## Keep the fallback repositories declared above: setup-java replaces the settings by default, and
+          ## Maven does not trust an artifact of the local repository when the repository it was downloaded
+          ## from is not declared anymore, so it would ask Central again.
+          overwrite-settings: false
           ## A cache is written into the scope of the ref the run is for, and a pull_request_target
           ## run is for the base branch, so a cache saved on that trigger lands in the scope master
           ## and every other pull request restore from -- holding a repository this job filled by
@@ -527,8 +571,8 @@ jobs:
       ## Compile only. The analysis needs the bytecode, not the test results, and no coverage: the
       ## verdict is on the issues the pull request's own lines carry. The profiles
       ## are what supplies the XWiki repositories the parent pom, the snapshots of the other XWiki
-      ## repositories and the modules left out of the selection are downloaded from, a runner having
-      ## no settings.xml declaring them.
+      ## repositories and the modules left out of the selection are downloaded from, the settings.xml
+      ## written above declaring repositories for the plugins and extensions only.
       ## Checkstyle is the one verification left running, and it is a verdict on the pull request in
       ## itself. It needs none of the line filtering the SonarQube issues below are put through: a
       ## violation fails the build, so the code base carries none, so a violation the selected
