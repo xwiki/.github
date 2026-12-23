@@ -132,10 +132,11 @@ jobs:
           ## it is the caller and not this step that keeps the trust boundary.
           allow-unsafe-pr-checkout: true
 
-      ## Maven Central now and then answers 404 for an artifact it holds, and keeps doing so for longer
-      ## than what retrying a few times covers. Maven downloads the extensions listed in
-      ## .mvn/extensions.xml (e.g. the Develocity one) before reading any pom, so the repositories the
-      ## poms declare are of no help for them: only the settings can give Maven another place to look at.
+      ## Maven Central now and then refuses to serve an artifact it holds, most likely because it throttles
+      ## the runner (HTTP 429 or 503), and keeps doing so for longer than what retrying a few times covers.
+      ## Maven downloads the extensions listed in .mvn/extensions.xml (e.g. the Develocity one) before
+      ## reading any pom, so the repositories the poms declare are of no help for them: only the settings
+      ## can give Maven another place to look at.
       ## Central stays the first one asked. The XWiki snapshot server comes next, through its proxy of
       ## nexus.xwiki.org (its "snapshots" repository does not hold those extensions), and then
       ## nexus.xwiki.org itself.
@@ -184,9 +185,14 @@ jobs:
       ## saying so.
       ## This is the job's first Maven run and it comes before setup-java restores the Maven cache, so
       ## it downloads the Develocity extension and the parent poms into an empty local repository.
-      ## Maven Central now and then answers 404 for an artifact it holds, and that one answer is enough
-      ## to fail the job, so a failed attempt is retried. The retry passes -U because Maven records the
-      ## miss in the local repository and would not ask again before the update interval has elapsed.
+      ## When Maven Central refuses to serve an artifact, Maven has to move on to the fallback repositories
+      ## declared above right away, hence retryHandler.count=0: by default Maven first waits for 30 seconds
+      ## in total, retrying, on each artifact Central answers 429 or 503 for, and this step downloads
+      ## dozens of them. This is limited to this step because the next ones also download dependencies,
+      ## which the fallback repositories are not declared for.
+      ## A single failed download is still enough to fail Maven, so a failed attempt is retried. The retry
+      ## passes -U because Maven records the miss in the local repository and would not ask again before
+      ## the update interval has elapsed.
       ## A failure that is not transient, such as a parent missing from the snapshot repository, only
       ## costs the two retries, under a minute.
       - name: Read the Java version of the branch
@@ -194,7 +200,8 @@ jobs:
         run: |
           UPDATE=
           for ATTEMPT in 1 2 3; do
-            if mvn -N -B -ntp $UPDATE -P"$MAVEN_PROFILES" help:evaluate -Dexpression=xwiki.java.version \
+            if mvn -N -B -ntp $UPDATE -P"$MAVEN_PROFILES" -Daether.connector.http.retryHandler.count=0 \
+                help:evaluate -Dexpression=xwiki.java.version \
                 -Doutput="$RUNNER_TEMP/java-version.txt"; then
               break
             elif [ "$ATTEMPT" = 3 ]; then
