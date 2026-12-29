@@ -221,6 +221,23 @@ jobs:
           fi
           BRANCH_VERSION="${VERSION%-SNAPSHOT}-$PR_BRANCH-SNAPSHOT"
 
+          ## This is the job's first Maven run, so it downloads the Develocity extension and the parent
+          ## poms into an empty local repository, and a single failed download is enough to fail it. A
+          ## failed run is therefore retried, the way the step reading the Java version below does it and
+          ## for the reasons explained there.
+          retry() {
+            local ATTEMPT
+            for ATTEMPT in 1 2 3; do
+              if "$@"; then
+                return 0
+              elif [ "$ATTEMPT" = 3 ]; then
+                return 1
+              fi
+              echo "::warning::Setting the version of the branch failed (attempt $ATTEMPT of 3), retrying in 20 seconds"
+              sleep 20
+            done
+          }
+
           ## The build below only compiles the modules the pull request changes and downloads the
           ## other modules of the repository, which exist at the branch version only once the CI
           ## deployed the branch: its first build, or a branch whose CI build fails, has none. The
@@ -236,9 +253,29 @@ jobs:
           print('%s:%s' % (group.strip(), (pom.findtext(NS + 'artifactId') or '').strip()))
           PYTHON
           )
-          if ! mvn -B -ntp -q -N -P"$MAVEN_PROFILES" \
-            org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get -Dtransitive=false \
-            -Dartifact="$ARTIFACT:$BRANCH_VERSION:pom"; then
+          ## Only Maven reporting that very artifact as missing means that it is not deployed ("absent",
+          ## while it says "present, but unavailable" when a repository failed to answer). Any other
+          ## failure says nothing about it, and going on with the version of the poms would then report
+          ## a compilation error the pull request does not have, so it fails the job when it persists.
+          is_deployed() {
+            local LOG="$RUNNER_TEMP/feature-deploy.log"
+            if mvn -B -ntp -N -U -P"$MAVEN_PROFILES" -Daether.connector.http.retryHandler.count=0 \
+              org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get -Dtransitive=false \
+              -Dartifact="$ARTIFACT:$BRANCH_VERSION:pom" > "$LOG" 2>&1; then
+              DEPLOYED=true
+            elif grep -qF -e "$ARTIFACT:pom:$BRANCH_VERSION (absent)" \
+              -e "Could not find artifact $ARTIFACT:pom:$BRANCH_VERSION" "$LOG"; then
+              DEPLOYED=false
+            else
+              cat "$LOG"
+              return 1
+            fi
+          }
+          if ! retry is_deployed; then
+            echo "::error::Failed to check if [$ARTIFACT:$BRANCH_VERSION] is deployed"
+            exit 1
+          fi
+          if [ "$DEPLOYED" = false ]; then
             echo "::warning::[$ARTIFACT:$BRANCH_VERSION] is not deployed (yet), building with the version of the poms"
             exit 0
           fi
@@ -251,10 +288,10 @@ jobs:
           PYTHON
           )
           if [[ -n "$PARENT_VERSION" ]]; then
-            mvn -B -ntp -N -P"$MAVEN_PROFILES" versions:update-parent -DallowSnapshots=true \
+            retry mvn -B -ntp -N -U -P"$MAVEN_PROFILES" versions:update-parent -DallowSnapshots=true \
               -DparentVersion="[$PARENT_VERSION],[$BRANCH_VERSION]" -DgenerateBackupPoms=false
           fi
-          mvn -B -ntp -P"$MAVEN_PROFILES" versions:set -DnewVersion="$BRANCH_VERSION" \
+          retry mvn -B -ntp -U -P"$MAVEN_PROFILES" versions:set -DnewVersion="$BRANCH_VERSION" \
             -DgenerateBackupPoms=false
 
           ## The node packages, except the root of the workspace and the private ones, which the CI
